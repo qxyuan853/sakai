@@ -205,6 +205,17 @@ public class TaskServiceImpl implements TaskService, Observer {
         }
 
         UserTask userTask = optionalUserTask.get();
+
+        // Only the owner of the user task may modify it. Without this check any authenticated user could
+        // tamper with another user's task (and, for a non-system shared task, rewrite it for every assignee)
+        // by supplying an arbitrary user task id.
+        String currentUserId = sessionManager.getCurrentSessionUserId();
+        if (currentUserId == null || !currentUserId.equals(userTask.getUserId())) {
+            log.warn("User {} attempted to modify user task {} owned by {}. Denying ...",
+                    currentUserId, transfer.getUserTaskId(), userTask.getUserId());
+            return null;
+        }
+
         sanitizeUserTaskAdapterBean(transfer);
 
         // Trigger the load of the Task entity
@@ -230,6 +241,21 @@ public class TaskServiceImpl implements TaskService, Observer {
 
     @Transactional
     public void removeUserTask(Long userTaskId) {
+
+        Optional<UserTask> optionalUserTask = userTaskRepository.findById(userTaskId);
+        if (!optionalUserTask.isPresent()) {
+            return;
+        }
+
+        // Only the owner of the user task may delete it. Without this check any authenticated user could
+        // destroy another user's task by supplying an arbitrary user task id.
+        String currentUserId = sessionManager.getCurrentSessionUserId();
+        if (currentUserId == null || !currentUserId.equals(optionalUserTask.get().getUserId())) {
+            log.warn("User {} attempted to delete user task {} owned by {}. Denying ...",
+                    currentUserId, userTaskId, optionalUserTask.get().getUserId());
+            return;
+        }
+
         userTaskRepository.deleteById(userTaskId);
     }
 
